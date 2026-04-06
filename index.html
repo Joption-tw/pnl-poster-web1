@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>每日損益自動發文工具</title>
+<style>
+:root {
+  --bg:#1c1c1e; --surface:#2c2c2e; --surface2:#3a3a3c;
+  --accent:#0a84ff; --green:#2e7d32; --red:#c62828;
+  --text:#f2f2f7; --text2:#aeaeb2; --border:#48484a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,'Microsoft JhengHei',sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+/* ── Header ── */
+header{background:var(--surface);padding:10px 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--border);flex-shrink:0}
+header h1{font-size:18px;font-weight:700}
+.hdr-right{margin-left:auto;display:flex;gap:8px}
+.btn-icon{background:var(--surface2);border:none;color:var(--text);padding:7px 14px;border-radius:8px;cursor:pointer;font-size:13px}
+.btn-icon:hover{background:#555}
+
+/* ── Body ── */
+.body-wrap{display:flex;flex:1;min-height:0}
+
+/* ── Left ── */
+.left{width:300px;min-width:220px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;gap:10px;padding:14px;overflow-y:auto;flex-shrink:0}
+.section-title{font-size:12px;color:var(--text2);font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px}
+
+.drop-zone{border:2px dashed var(--border);border-radius:10px;min-height:170px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;gap:8px;transition:border-color .2s;position:relative;overflow:hidden}
+.drop-zone:hover,.drop-zone.over{border-color:var(--accent)}
+.drop-zone img{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
+.drop-zone .hint{font-size:13px;color:var(--text2);text-align:center;padding:8px;position:relative}
+#fileInput{display:none}
+
+.analysis-box{background:var(--surface2);border-radius:8px;padding:10px;font-size:11px;color:var(--text2);max-height:180px;overflow-y:auto;white-space:pre-wrap;line-height:1.5}
+
+/* ── Right ── */
+.right{flex:1;display:flex;flex-direction:column;gap:10px;padding:14px;min-width:0;overflow-y:auto}
+.caption-wrap{flex:1;display:flex;flex-direction:column;gap:6px;min-height:200px}
+textarea.caption{flex:1;background:#111827;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:13px;font-family:'Microsoft JhengHei',sans-serif;resize:none;line-height:1.7;min-height:160px}
+textarea.caption:focus{outline:none;border-color:var(--accent)}
+
+.plat-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.plat-row .lbl{font-size:13px;color:var(--text2)}
+.plat-row label{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:14px;user-select:none}
+.plat-row input[type=checkbox]{width:16px;height:16px;cursor:pointer;accent-color:var(--accent)}
+
+/* ── Log ── */
+.log-wrap{flex-shrink:0;height:150px;border-top:1px solid var(--border);background:var(--surface);display:flex;flex-direction:column}
+.log-header{padding:6px 14px 2px;font-size:12px;color:var(--text2);font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.log-clear{background:none;border:none;color:var(--text2);cursor:pointer;font-size:11px}
+.log-clear:hover{color:var(--text)}
+.log-body{flex:1;overflow-y:auto;padding:4px 14px 8px;font-family:'Consolas',monospace;font-size:11.5px}
+.log-body .entry{padding:1px 0}
+.ok{color:#4caf50}.err{color:#ef5350}.warn{color:#ffa726}.info{color:var(--text2)}
+
+/* ── Buttons ── */
+.btn{width:100%;padding:10px;border:none;border-radius:8px;cursor:pointer;font-size:14px;font-weight:700;transition:opacity .15s;color:#fff}
+.btn:hover:not(:disabled){opacity:.85}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn-analyze{background:#1b5e20}
+.btn-send{background:#1565c0;padding:13px;font-size:15px}
+.btn-pick{background:var(--surface2);color:var(--text);font-weight:600}
+
+/* ── Settings Modal ── */
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:200;align-items:center;justify-content:center}
+.modal-bg.open{display:flex}
+.modal{background:var(--surface);border-radius:14px;padding:24px;width:540px;max-width:96vw;max-height:90vh;overflow-y:auto}
+.modal h2{font-size:17px;margin-bottom:18px;border-bottom:1px solid var(--border);padding-bottom:10px}
+.modal-section{margin-bottom:18px}
+.modal-section h3{font-size:13px;color:var(--accent);margin-bottom:10px;font-weight:700}
+.fg{margin-bottom:10px}
+.fg label{display:block;font-size:12px;color:var(--text2);margin-bottom:4px}
+.fg input,.fg textarea{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:7px;padding:8px 10px;color:var(--text);font-size:13px}
+.fg input:focus,.fg textarea:focus{outline:none;border-color:var(--accent)}
+.fg textarea{height:90px;resize:vertical;font-family:'Consolas',monospace;font-size:12px}
+.modal-btns{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+.btn-sm{padding:8px 20px;border:none;border-radius:7px;cursor:pointer;font-size:13px;font-weight:600}
+.btn-save{background:var(--accent);color:#fff}
+.btn-cancel{background:var(--surface2);color:var(--text)}
+.help-text{font-size:11px;color:var(--text2);margin-top:4px;line-height:1.5}
+
+/* ── Spinner ── */
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{display:inline-block;width:13px;height:13px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:5px}
+
+/* ── Resize handle ── */
+.resize-handle{height:6px;background:transparent;cursor:ns-resize;flex-shrink:0;border-top:2px solid var(--border)}
+.resize-handle:hover{border-top-color:#888}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <span style="font-size:22px">📊</span>
+  <h1>每日損益自動發文工具</h1>
+  <div class="hdr-right">
+    <button class="btn-icon" onclick="openSettings()">⚙️ 設定</button>
+  </div>
+</header>
+
+<!-- Body -->
+<div class="body-wrap">
+
+  <!-- Left Panel -->
+  <div class="left">
+    <div>
+      <div class="section-title">損益截圖</div>
+      <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+        <div class="hint">點擊或拖曳圖片到此處</div>
+      </div>
+      <input type="file" id="fileInput" accept="image/*">
+    </div>
+
+    <button class="btn btn-pick" onclick="document.getElementById('fileInput').click()">📂 選擇圖片</button>
+    <button class="btn btn-analyze" id="analyzeBtn" onclick="doAnalyze()" disabled>🔍 分析圖片 &amp; 生成文案</button>
+
+    <div>
+      <div class="section-title" style="margin-bottom:6px">分析結果</div>
+      <div class="analysis-box" id="analysisBox">（尚未分析）</div>
+    </div>
+  </div>
+
+  <!-- Right Panel -->
+  <div class="right">
+    <div class="caption-wrap">
+      <div class="section-title">文案（可直接修改）</div>
+      <textarea class="caption" id="captionBox" placeholder="分析圖片後，文案將自動生成在此..."></textarea>
+    </div>
+
+    <div class="plat-row">
+      <span class="lbl">發送平台：</span>
+      <label><input type="checkbox" id="chkFb" checked> Facebook</label>
+      <label><input type="checkbox" id="chkTg" checked> Telegram</label>
+    </div>
+
+    <button class="btn btn-send" id="sendBtn" onclick="doSend()" disabled>🚀 確認發送</button>
+  </div>
+</div>
+
+<!-- Resize handle -->
+<div class="resize-handle" id="resizeHandle"></div>
+
+<!-- Log -->
+<div class="log-wrap" id="logWrap">
+  <div class="log-header">
+    執行紀錄
+    <button class="log-clear" onclick="clearLog()">清除</button>
+  </div>
+  <div class="log-body" id="logBody"></div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <h2>⚙️ 設定</h2>
+
+    <div class="modal-section">
+      <h3>Groq AI</h3>
+      <div class="fg">
+        <label>API Key</label>
+        <input type="password" id="s_groqKey" placeholder="gsk_...">
+      </div>
+    </div>
+
+    <div class="modal-section">
+      <h3>Facebook</h3>
+      <div class="fg">
+        <label>App ID</label>
+        <input type="text" id="s_fbAppId" placeholder="2163891291106152">
+      </div>
+      <div class="fg">
+        <label>App Secret</label>
+        <input type="password" id="s_fbAppSecret" placeholder="701bcb...">
+      </div>
+      <div class="fg">
+        <label>User Token</label>
+        <input type="password" id="s_fbToken" placeholder="EAAe...">
+      </div>
+      <div class="fg">
+        <label>Page ID</label>
+        <input type="text" id="s_fbPageId" placeholder="2002716266680638">
+      </div>
+    </div>
+
+    <div class="modal-section">
+      <h3>Telegram</h3>
+      <div class="fg">
+        <label>Bot Token</label>
+        <input type="password" id="s_tgToken" placeholder="8401536899:AAH...">
+      </div>
+      <div class="fg">
+        <label>Chat ID（頻道用 @username）</label>
+        <input type="text" id="s_tgChatId" placeholder="@jnotify1688">
+      </div>
+    </div>
+
+    <div class="modal-section">
+      <h3>頁尾連結（每行一個，格式：emoji 說明文字 URL）</h3>
+      <div class="fg">
+        <textarea id="s_footerLinks" placeholder="👥 LINE社群 https://tinyurl.com/Joption-line&#10;📚 教室 https://learn.joption.com.tw/"></textarea>
+        <div class="help-text">每行格式：標籤文字 URL，例如「👥 歐伯供選擇權大小事 https://tinyurl.com/Joption-line」</div>
+      </div>
+    </div>
+
+    <div class="modal-btns">
+      <button class="btn-sm btn-cancel" onclick="closeSettings()">取消</button>
+      <button class="btn-sm btn-save" onclick="saveSettings()">儲存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── 設定儲存 ──────────────────────────────────────────────────────────────────
+const KEYS = ['groqKey','fbAppId','fbAppSecret','fbToken','fbPageId','tgToken','tgChatId','footerLinks'];
+
+function loadSettings() {
+  const cfg = {};
+  KEYS.forEach(k => cfg[k] = localStorage.getItem('pnl_' + k) || '');
+  return cfg;
+}
+
+function openSettings() {
+  const cfg = loadSettings();
+  document.getElementById('s_groqKey').value      = cfg.groqKey;
+  document.getElementById('s_fbAppId').value      = cfg.fbAppId;
+  document.getElementById('s_fbAppSecret').value  = cfg.fbAppSecret;
+  document.getElementById('s_fbToken').value      = cfg.fbToken;
+  document.getElementById('s_fbPageId').value     = cfg.fbPageId;
+  document.getElementById('s_tgToken').value      = cfg.tgToken;
+  document.getElementById('s_tgChatId').value     = cfg.tgChatId;
+  document.getElementById('s_footerLinks').value  = cfg.footerLinks;
+  document.getElementById('modalBg').classList.add('open');
+}
+
+function closeSettings() {
+  document.getElementById('modalBg').classList.remove('open');
+}
+
+function saveSettings() {
+  KEYS.forEach(k => {
+    const el = document.getElementById('s_' + k);
+    if (el) localStorage.setItem('pnl_' + k, el.value.trim());
+  });
+  log('✅ 設定已儲存', 'ok');
+  closeSettings();
+}
+
+document.getElementById('modalBg').addEventListener('click', e => {
+  if (e.target === document.getElementById('modalBg')) closeSettings();
+});
+
+// ── 圖片上傳 ──────────────────────────────────────────────────────────────────
+let selectedFile = null;
+
+function setFile(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  selectedFile = file;
+  const zone = document.getElementById('dropZone');
+  // Clear old image
+  zone.querySelectorAll('img').forEach(e => e.remove());
+  const img = document.createElement('img');
+  img.src = URL.createObjectURL(file);
+  zone.appendChild(img);
+  zone.querySelector('.hint').style.display = 'none';
+  document.getElementById('analyzeBtn').disabled = false;
+  document.getElementById('sendBtn').disabled = false;
+  log(`已選擇圖片：${file.name}`, 'info');
+}
+
+document.getElementById('fileInput').addEventListener('change', e => setFile(e.target.files[0]));
+
+const dz = document.getElementById('dropZone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+dz.addEventListener('drop', e => {
+  e.preventDefault();
+  dz.classList.remove('over');
+  setFile(e.dataTransfer.files[0]);
+});
+
+// ── 日誌 ──────────────────────────────────────────────────────────────────────
+function log(msg, type = 'info') {
+  const body = document.getElementById('logBody');
+  const d = document.createElement('div');
+  d.className = 'entry ' + type;
+  const ts = new Date().toLocaleTimeString('zh-TW', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  d.textContent = `[${ts}] ${msg}`;
+  body.appendChild(d);
+  body.scrollTop = body.scrollHeight;
+}
+
+function clearLog() { document.getElementById('logBody').innerHTML = ''; }
+
+// ── 圖片轉 base64 ─────────────────────────────────────────────────────────────
+function fileToBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = e => res(e.target.result.split(',')[1]);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+// ── Telegram 圖片縮圖 ─────────────────────────────────────────────────────────
+function resizeForTelegram(file, maxSide = 1280) {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(maxSide / img.width, maxSide / img.height, 1);
+      const c = document.createElement('canvas');
+      c.width  = Math.round(img.width  * scale);
+      c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(res, 'image/jpeg', 0.88);
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+// ── 分析 prompt ───────────────────────────────────────────────────────────────
+const ANALYZE_PROMPT = `請仔細分析這張交易損益截圖，以 JSON 格式回傳以下資訊：
+{
+  "date": "日期，格式 YYYY/M/D，例如 2026/4/4",
+  "session": "盤別，例如：週四晚盤、週五早盤",
+  "session_short": "盤別簡稱，例如：週四晚、週五早",
+  "weekly_pnl": "本週獲利百分比，例如 +1.63%",
+  "session_pnl": "當盤績效百分比，例如 +0.35%",
+  "range_points": "百點震幅純數字，例如 6389",
+  "entry_time": "進場時點，例如 21:36",
+  "exit_time": "出場時點，例如 01:54",
+  "result": "獲利 或 虧損 或 平手",
+  "chart_observation": "根據績效圖走勢觀察，1-2句話",
+  "market_context": "當盤市場特色描述，1句話",
+  "ba_price": "過三時價(BA)數字",
+  "bb_price": "過五時價(BB)數字"
+}
+如果截圖中某些資訊看不到，該欄位填入 null。只回傳 JSON，不要其他文字。`;
+
+// ── 分析圖片 ──────────────────────────────────────────────────────────────────
+let pnlData = null;
+
+async function doAnalyze() {
+  const cfg = loadSettings();
+  if (!cfg.groqKey) { alert('請先在設定中填入 Groq API Key！'); openSettings(); return; }
+  if (!selectedFile) { alert('請先選擇圖片！'); return; }
+
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span>分析中...';
+  log('▶ 開始分析圖片（Groq AI）...', 'info');
+
+  try {
+    const b64 = await fileToBase64(selectedFile);
+    const mediaType = selectedFile.type || 'image/jpeg';
+
+    const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${cfg.groqKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'meta-llama/llama-4-scout-17b-16e-instruct',
+        messages: [{ role: 'user', content: [
+          { type: 'image_url', image_url: { url: `data:${mediaType};base64,${b64}` } },
+          { type: 'text', text: ANALYZE_PROMPT }
+        ]}],
+        max_tokens: 1024
+      })
+    });
+
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error.message);
+
+    let raw = data.choices[0].message.content.trim();
+    if (raw.startsWith('```')) { raw = raw.split('```')[1]; if (raw.startsWith('json')) raw = raw.slice(4); }
+    pnlData = JSON.parse(raw);
+
+    // Show analysis
+    const box = document.getElementById('analysisBox');
+    box.textContent = Object.entries(pnlData)
+      .filter(([,v]) => v !== null)
+      .map(([k,v]) => `${k}：${v}`)
+      .join('\n');
+
+    log('✅ 圖片分析完成', 'ok');
+    log('▶ 正在生成文案...', 'info');
+    await generateCaption(cfg);
+
+  } catch(e) {
+    log(`❌ 分析失敗：${e.message}`, 'err');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '🔍 分析圖片 &amp; 生成文案';
+  }
+}
+
+// ── 文案生成 ──────────────────────────────────────────────────────────────────
+async function generateCaption(cfg) {
+  if (!pnlData) return;
+
+  const footerLines = (cfg.footerLinks || '').split('\n').map(l => l.trim()).filter(Boolean);
+  const fullFooter = footerLines.join('\n');
+
+  const d = pnlData;
+  const rangeStr = (d.range_points && !['null','none',''].includes(String(d.range_points).toLowerCase()))
+    ? Number(d.range_points).toLocaleString()
+    : '未知';
+
+  const prompt = `請用繁體中文撰寫一篇 Facebook／Instagram 貼文，嚴格按照以下格式，每個區塊之間必須空一行。
+
+【格式範本】
+【雙賣平衡策略｜${d.date || ''} ${d.session || ''}實績】
+
+{一句描述當盤市場狀況，包含百點振幅數字}
+
+⏰ 進場：${d.entry_time || '未知'} ／ 出場：${d.exit_time || '未知'}
+{一句關於在波動中持倉考驗策略的話}
+
+📈 當盤績效：${d.session_pnl || '未知'}／本週累計：${d.weekly_pnl || '未知'}
+{根據績效圖走勢，描述圖中明顯波動以及雙賣策略如何應對，2-3句}
+
+💡 今日盤勢小結：
+{針對今日盤勢的教育性觀點，說明雙賣策略的核心優勢，2-3句}
+
+⚠️ 以上為示範帳號實際操作紀錄，不構成投資建議，期權交易有風險，請審慎評估。
+
+${fullFooter}
+
+===（以下為參考資料，不可出現在貼文中）===
+【今日數據】
+- 日期：${d.date || ''}
+- 盤別：${d.session || ''}
+- 百點震幅：${rangeStr} 點
+- 進場時間：${d.entry_time || '未知'}
+- 出場時間：${d.exit_time || '未知'}
+- 當盤績效：${d.session_pnl || '未知'}
+- 本週獲利：${d.weekly_pnl || '未知'}
+- 市場特色：${d.market_context || ''}
+- 圖表觀察：${d.chart_observation || ''}
+
+重要規則：
+1. 絕對不可自行添加任何 hashtag（#開頭的標籤），貼文內容中不得出現任何 # 符號。
+2. 頁尾連結區塊必須原封不動輸出，不可修改或省略。
+3. 只輸出貼文本身，不要加任何前言或說明。
+4. 【今日數據】區塊是給你的參考資料，絕對不可出現在貼文輸出中。`;
+
+  try {
+    const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${cfg.groqKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'llama-3.3-70b-versatile',
+        messages: [{ role: 'user', content: prompt }],
+        max_tokens: 2000
+      })
+    });
+
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error.message);
+
+    let caption = data.choices[0].message.content.trim();
+
+    // 移除今日數據殘留
+    const idx = caption.indexOf('【今日數據】');
+    if (idx !== -1) caption = caption.slice(0, idx).trimEnd();
+
+    // 移除 hashtag 行
+    caption = caption.split('\n').filter(line => {
+      const t = line.trim();
+      return !(t.startsWith('#') && !t.includes('http'));
+    }).join('\n').trim();
+
+    document.getElementById('captionBox').value = caption;
+    document.getElementById('sendBtn').disabled = false;
+    log('✅ 文案生成完成，請確認後按「確認發送」', 'ok');
+
+  } catch(e) {
+    log(`❌ 文案生成失敗：${e.message}`, 'err');
+  }
+}
+
+// ── 發文 ──────────────────────────────────────────────────────────────────────
+async function doSend() {
+  const caption = document.getElementById('captionBox').value.trim();
+  if (!caption) { alert('文案是空的，請先分析圖片！'); return; }
+  if (!selectedFile) { alert('請先選擇圖片！'); return; }
+
+  const doFb = document.getElementById('chkFb').checked;
+  const doTg = document.getElementById('chkTg').checked;
+  if (!doFb && !doTg) { alert('請至少勾選一個發送平台！'); return; }
+
+  const platforms = [doFb && 'Facebook', doTg && 'Telegram'].filter(Boolean).join('、');
+  if (!confirm(`確定要發送到 ${platforms} 嗎？`)) return;
+
+  const btn = document.getElementById('sendBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span>發送中...';
+  log('─'.repeat(40), 'info');
+
+  const cfg = loadSettings();
+
+  if (doFb) {
+    log('▶ 發送到 Facebook...', 'info');
+    try {
+      const postId = await postToFacebook(selectedFile, caption, cfg);
+      log(`✅ Facebook 發文成功！post_id=${postId}`, 'ok');
+    } catch(e) {
+      log(`❌ Facebook 失敗：${e.message}`, 'err');
+    }
+  }
+
+  if (doTg) {
+    log('▶ 發送到 Telegram...', 'info');
+    try {
+      const msgId = await postToTelegram(selectedFile, caption, cfg);
+      log(`✅ Telegram 發文成功！message_id=${msgId}`, 'ok');
+    } catch(e) {
+      log(`❌ Telegram 失敗：${e.message}`, 'err');
+    }
+  }
+
+  log('── 完成 ──', 'info');
+  btn.disabled = false;
+  btn.innerHTML = '🚀 確認發送';
+}
+
+// ── Facebook 發文 ─────────────────────────────────────────────────────────────
+const FB_BASE = 'https://graph.facebook.com/v21.0';
+
+async function fbGet(path, params = {}) {
+  const url = new URL(FB_BASE + path);
+  Object.entries(params).forEach(([k,v]) => url.searchParams.set(k, v));
+  const r = await fetch(url);
+  return r.json();
+}
+
+async function getLongToken(userToken, appId, appSecret) {
+  const data = await fbGet('/oauth/access_token', {
+    grant_type: 'fb_exchange_token',
+    client_id: appId, client_secret: appSecret, fb_exchange_token: userToken
+  });
+  return data.access_token || userToken;
+}
+
+async function getPageToken(userToken, pageId) {
+  const data = await fbGet(`/${pageId}`, { fields: 'access_token', access_token: userToken });
+  if (data.access_token) return data.access_token;
+  const data2 = await fbGet('/me/accounts', { access_token: userToken });
+  const page = (data2.data || []).find(p => p.id === pageId);
+  if (page) return page.access_token;
+  throw new Error('無法取得 Page Token，請確認 Token 權限與 Page ID');
+}
+
+async function postToFacebook(file, caption, cfg) {
+  if (!cfg.fbPageId || !cfg.fbToken)
+    throw new Error('請在設定中填入 Facebook Page ID 和 User Token');
+
+  const longToken  = await getLongToken(cfg.fbToken, cfg.fbAppId, cfg.fbAppSecret);
+  const pageToken  = await getPageToken(longToken, cfg.fbPageId);
+
+  const fd = new FormData();
+  fd.append('source', file);
+  fd.append('caption', caption);
+  fd.append('access_token', pageToken);
+
+  const r = await fetch(`${FB_BASE}/${cfg.fbPageId}/photos`, { method:'POST', body:fd });
+  const result = await r.json();
+  if (result.error) {
+    const c = result.error.code;
+    if (c === 190) throw new Error('Token 已過期，請重新取得 User Token');
+    throw new Error(`FB 錯誤 #${c}：${result.error.message}`);
+  }
+  return result.post_id || result.id;
+}
+
+// ── Telegram 發文 ─────────────────────────────────────────────────────────────
+async function postToTelegram(file, caption, cfg) {
+  if (!cfg.tgToken || !cfg.tgChatId)
+    throw new Error('請在設定中填入 Telegram Bot Token 和 Chat ID');
+
+  const blob = await resizeForTelegram(file);
+  const tgCaption = caption.length > 1024 ? caption.slice(0, 1021) + '…' : caption;
+
+  const fd = new FormData();
+  fd.append('chat_id', cfg.tgChatId);
+  fd.append('caption', tgCaption);
+  fd.append('photo', blob, 'photo.jpg');
+
+  const r = await fetch(`https://api.telegram.org/bot${cfg.tgToken}/sendPhoto`, { method:'POST', body:fd });
+  const result = await r.json();
+  if (!result.ok) throw new Error(result.description);
+  return result.result.message_id;
+}
+
+// ── Log resize handle ─────────────────────────────────────────────────────────
+const handle = document.getElementById('resizeHandle');
+const logWrap = document.getElementById('logWrap');
+let dragging = false, startY = 0, startH = 0;
+
+handle.addEventListener('mousedown', e => {
+  dragging = true; startY = e.clientY; startH = logWrap.offsetHeight;
+  document.body.style.cursor = 'ns-resize'; e.preventDefault();
+});
+document.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  const diff = startY - e.clientY;
+  logWrap.style.height = Math.max(60, Math.min(400, startH + diff)) + 'px';
+});
+document.addEventListener('mouseup', () => { dragging = false; document.body.style.cursor = ''; });
+
+// ── 初始化：預填已儲存設定的提示 ─────────────────────────────────────────────
+window.addEventListener('load', () => {
+  const cfg = loadSettings();
+  if (!cfg.groqKey) {
+    log('⚠️ 尚未設定 API Key，請點右上角「⚙️ 設定」', 'warn');
+  } else {
+    log('✅ 設定已載入，可以開始使用', 'ok');
+  }
+});
+</script>
+</body>
+</html>
